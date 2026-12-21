@@ -1,0 +1,1 @@
+"""Bookabook knowledge ingestion package."""
