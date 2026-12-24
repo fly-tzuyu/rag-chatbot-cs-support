@@ -41,31 +41,6 @@ The web chat is a separate channel. It does **not** use WAHA or the WhatsApp Bot
 | WhatsApp channel | WAHA + Bot Bridge | Receives and sends WhatsApp messages |
 | Web channel | FastAPI + HTML/CSS/JavaScript | Provides browser-based chat with streaming responses |
 
-### Repository structure
-
-```text
-bookabook-ingestion/
-├── output/
-│   ├── bookabook/       # Scraped Bookabook Markdown files
-│   ├── kelaskarya/      # Scraped Kelas Karya Markdown files
-│   └── karyaraya/       # Scraped Karya Raya Markdown files
-├── src/
-│   ├── chunker.py
-│   ├── config.py
-│   ├── database.py
-│   ├── embeddings.py
-│   ├── ingestion.py
-│   └── retrieval.py
-├── web/
-│   ├── index.html
-│   ├── css/style.css
-│   └── js/app.js
-├── api.py               # Retrieval API
-├── web_api.py           # Web chat proxy to Hermes
-├── main.py              # Knowledge-base ingestion entry point
-└── requirements.txt
-```
-
 ---
 
 # Quick Startup Guide
