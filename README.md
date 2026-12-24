@@ -1,4 +1,4 @@
-# Bookabook AI Support — Project Overview
+# Customer Service AI Support
 
 ## Overview
 
