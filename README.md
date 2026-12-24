@@ -1,3 +1,156 @@
+# Bookabook AI Support — Project Overview
+
+## Overview
+
+Bookabook AI Support is a knowledge-based customer service chatbot for the Bookabook ecosystem. It uses a Retrieval-Augmented Generation (RAG) architecture: user questions are answered by an AI agent, which can retrieve relevant information from the Bookabook knowledge base before responding.
+
+The knowledge base currently covers content collected from:
+- Bookabook
+- Kelas Karya
+- Karya Raya
+
+The ingestion pipeline processes scraped Markdown files, splits their content into chunks, creates embeddings with Gemini (`gemini-embedding-001`, 768 dimensions), and stores the documents, chunks, and embeddings in PostgreSQL with pgvector.
+
+![Bookabook RAG Architecture](./arch.jpeg)
+
+
+### Main request flow
+
+1. A user sends a question through WhatsApp or the web chat.
+2. Hermes Agent receives the conversation.
+3. Hermes can call the `bookabook_search` MCP tool when knowledge-base information is needed.
+4. The MCP server forwards the search request to the FastAPI Retrieval API.
+5. Retrieval API performs hybrid retrieval against PostgreSQL/pgvector.
+6. Retrieved context is returned to Hermes, which generates the response for the user.
+
+### Communication channels
+
+| Channel | Request path | Components |
+| --- | --- | --- |
+| WhatsApp | WhatsApp → WAHA → Bot Bridge → Hermes | WAHA, Bot Bridge, Hermes, MCP, Retrieval API, PostgreSQL |
+| Web chat | Browser → `web_api.py` → Hermes | Web API proxy, Hermes, MCP, Retrieval API, PostgreSQL |
+
+The web chat is a separate channel. It does **not** use WAHA or the WhatsApp Bot Bridge. Both channels can use the same Hermes Agent and knowledge base.
+
+### Technology stack
+
+| Layer | Technology | Responsibility |
+| --- | --- | --- |
+| Knowledge storage | PostgreSQL + pgvector | Stores documents, chunks, and embeddings |
+| Embeddings | Gemini `gemini-embedding-001` | Converts text chunks and queries into vectors |
+| Retrieval | Python, FastAPI, hybrid search | Finds relevant knowledge-base content |
+| Agent | Hermes Agent | Manages conversation and generates answers |
+| Tool integration | MCP (`rag_test`) | Exposes `bookabook_search` to Hermes |
+| WhatsApp channel | WAHA + Bot Bridge | Receives and sends WhatsApp messages |
+| Web channel | FastAPI + HTML/CSS/JavaScript | Provides browser-based chat with streaming responses |
+
+---
+
+# Quick Startup Guide
+
+This is the short startup checklist for an already-configured environment. Run commands in the terminal/environment stated below. Keep each tunnel and server terminal open while using the related channel.
+
+## A. Common services (required by both channels)
+
+### Terminal 1 — PostgreSQL SSH Tunnel (Laptop / PowerShell)
+
+```powershell
+ssh -i "$env:USERPROFILE\.ssh\rakspace_jihyoo" -o IdentitiesOnly=yes -L 5433:127.0.0.1:5432 ubuntu@43.157.227.92
+```
+
+### Terminal 2 — Retrieval API (Laptop / PowerShell)
+
+```powershell
+cd "C:\Users\dodih\OneDrive\Dokumen\Byme\bookabook-ingestion"
+.\.venv\Scripts\Activate.ps1
+python -m uvicorn api:app --host 127.0.0.1 --port 8000
+```
+
+### Terminal 3 — Reverse SSH Tunnel (Laptop / PowerShell)
+
+```powershell
+ssh -i "$env:USERPROFILE\.ssh\rakspace_jihyoo" -o IdentitiesOnly=yes -R 8001:127.0.0.1:8000 ubuntu@43.157.227.92
+```
+
+### Verify common services
+
+Run in Laptop / PowerShell:
+
+```powershell
+Invoke-RestMethod http://127.0.0.1:8000/health
+```
+
+Run in VPS / Ubuntu:
+
+```bash
+curl -s http://127.0.0.1:8001/health
+hermes mcp test rag_test
+```
+
+The VPS health response should report the API as `ok` and the database as `connected`.
+
+## B. Start the WhatsApp channel (only if using WhatsApp)
+
+WAHA, Hermes Gateway, and MCP must already be running on the VPS.
+
+### Terminal 4 — Bot Bridge (VPS / Ubuntu)
+
+```bash
+cd ~/rag_test
+export WAHA_API_KEY="$(docker inspect waha --format '{{range .Config.Env}}{{println .}}{{end}}' | grep '^WAHA_API_KEY=' | cut -d= -f2-)"
+export API_SERVER_KEY="$(grep '^API_SERVER_KEY=' ~/.hermes/.env | cut -d= -f2-)"
+source .venv/bin/activate
+uvicorn bot:app --host 0.0.0.0 --port 8765
+```
+
+Use this channel when testing the WhatsApp chatbot. WAHA session `test_chatbot` should be `WORKING`.
+
+## C. Start the Web Chat channel (only if using the browser chat)
+
+The web chat does not require WAHA or Bot Bridge. It requires the Hermes API SSH tunnel and the local web proxy.
+
+### Terminal 4 — Hermes API SSH Tunnel (Laptop / PowerShell)
+
+```powershell
+ssh -i "$env:USERPROFILE\.ssh\rakspace_jihyoo" -o IdentitiesOnly=yes -L 8642:127.0.0.1:8642 ubuntu@43.157.227.92
+```
+
+### Terminal 5 — Web Chat API (Laptop / PowerShell)
+
+Open a new PowerShell terminal:
+
+```powershell
+cd "C:\Users\dodih\OneDrive\Dokumen\Byme\bookabook-ingestion"
+.\.venv\Scripts\Activate.ps1
+python -m uvicorn web_api:app --host 127.0.0.1 --port 8760
+```
+
+Open the web chat:
+
+```text
+http://127.0.0.1:8760/
+```
+
+Check the web proxy health:
+
+```powershell
+Invoke-RestMethod http://127.0.0.1:8760/api/health
+```
+
+The local `.env` must contain `HERMES_API_URL` and `HERMES_API_KEY` as described in the Web Chat section below. Keep the Hermes tunnel and web API terminals open.
+
+## Startup notes
+
+- Start the PostgreSQL tunnel before the Retrieval API.
+- Start the Retrieval API before the reverse SSH tunnel.
+- Keep all required tunnel/server terminals open.
+- For WhatsApp, start Bot Bridge on the VPS; for web chat, start the Hermes tunnel and `web_api.py` on the laptop.
+- Do not start WAHA or Bot Bridge just to use the web chat.
+- PostgreSQL, Hermes Gateway, and the MCP server are VPS services and should be running before testing either channel.
+- Never commit `.env`, API keys, passwords, or private SSH keys.
+
+---
+
 # Deployment & Startup Guide
 
 # 1. Arsitektur Sistem
