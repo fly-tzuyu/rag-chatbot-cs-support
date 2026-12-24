@@ -11,8 +11,6 @@ The current knowledge base contains scraped content from:
 
 The ingestion pipeline processes scraped Markdown files, splits their content into chunks, generates embeddings using Gemini (`gemini-embedding-001`, 768 dimensions), and stores documents, chunks, and embeddings in PostgreSQL with pgvector.
 
-![Bookabook RAG Architecture](.arch.jpeg)
-
 ### Main request flow
 
 1. A user sends a question through WhatsApp or the web chat.
