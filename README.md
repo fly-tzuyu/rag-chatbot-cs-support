@@ -2,7 +2,7 @@
 
 ## Overview
 
-Bookabook AI Support is a knowledge-based customer service chatbot for the Bookabook ecosystem. It uses a Retrieval-Augmented Generation (RAG) architecture: an AI agent can retrieve relevant information from the Bookabook knowledge base before generating a response.
+Customer Service AI Support is a knowledge based chatbot for the Bookabook ecosystem. It uses a Retrieval Augmented Generation (RAG) architecture, an AI agent can retrieve relevant information from the Bookabook knowledge base before generating a response.
 
 The current knowledge base contains scraped content from:
 - Bookabook
