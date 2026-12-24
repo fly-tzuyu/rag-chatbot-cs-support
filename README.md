@@ -2,26 +2,25 @@
 
 ## Overview
 
-Bookabook AI Support is a knowledge-based customer service chatbot for the Bookabook ecosystem. It uses a Retrieval-Augmented Generation (RAG) architecture: user questions are answered by an AI agent, which can retrieve relevant information from the Bookabook knowledge base before responding.
+Bookabook AI Support is a knowledge-based customer service chatbot for the Bookabook ecosystem. It uses a Retrieval-Augmented Generation (RAG) architecture: an AI agent can retrieve relevant information from the Bookabook knowledge base before generating a response.
 
-The knowledge base currently covers content collected from:
+The current knowledge base contains scraped content from:
 - Bookabook
 - Kelas Karya
 - Karya Raya
 
-The ingestion pipeline processes scraped Markdown files, splits their content into chunks, creates embeddings with Gemini (`gemini-embedding-001`, 768 dimensions), and stores the documents, chunks, and embeddings in PostgreSQL with pgvector.
+The ingestion pipeline processes scraped Markdown files, splits their content into chunks, generates embeddings using Gemini (`gemini-embedding-001`, 768 dimensions), and stores documents, chunks, and embeddings in PostgreSQL with pgvector.
 
-![Bookabook RAG Architecture](./arch.jpeg)
-
+![Bookabook RAG Architecture](.arch.jpeg)
 
 ### Main request flow
 
 1. A user sends a question through WhatsApp or the web chat.
 2. Hermes Agent receives the conversation.
-3. Hermes can call the `bookabook_search` MCP tool when knowledge-base information is needed.
+3. When knowledge-base information is needed, Hermes can call the `bookabook_search` MCP tool.
 4. The MCP server forwards the search request to the FastAPI Retrieval API.
-5. Retrieval API performs hybrid retrieval against PostgreSQL/pgvector.
-6. Retrieved context is returned to Hermes, which generates the response for the user.
+5. The Retrieval API performs hybrid search against PostgreSQL/pgvector.
+6. The retrieved context is returned to Hermes, which generates the response.
 
 ### Communication channels
 
@@ -37,22 +36,47 @@ The web chat is a separate channel. It does **not** use WAHA or the WhatsApp Bot
 | Layer | Technology | Responsibility |
 | --- | --- | --- |
 | Knowledge storage | PostgreSQL + pgvector | Stores documents, chunks, and embeddings |
-| Embeddings | Gemini `gemini-embedding-001` | Converts text chunks and queries into vectors |
+| Embeddings | Gemini `gemini-embedding-001` | Converts document chunks and search queries into vectors |
 | Retrieval | Python, FastAPI, hybrid search | Finds relevant knowledge-base content |
-| Agent | Hermes Agent | Manages conversation and generates answers |
+| Agent | Hermes Agent | Manages conversations and generates answers |
 | Tool integration | MCP (`rag_test`) | Exposes `bookabook_search` to Hermes |
 | WhatsApp channel | WAHA + Bot Bridge | Receives and sends WhatsApp messages |
 | Web channel | FastAPI + HTML/CSS/JavaScript | Provides browser-based chat with streaming responses |
+
+### Repository structure
+
+```text
+bookabook-ingestion/
+├── output/
+│   ├── bookabook/       # Scraped Bookabook Markdown files
+│   ├── kelaskarya/      # Scraped Kelas Karya Markdown files
+│   └── karyaraya/       # Scraped Karya Raya Markdown files
+├── src/
+│   ├── chunker.py
+│   ├── config.py
+│   ├── database.py
+│   ├── embeddings.py
+│   ├── ingestion.py
+│   └── retrieval.py
+├── web/
+│   ├── index.html
+│   ├── css/style.css
+│   └── js/app.js
+├── api.py               # Retrieval API
+├── web_api.py           # Web chat proxy to Hermes
+├── main.py              # Knowledge-base ingestion entry point
+└── requirements.txt
+```
 
 ---
 
 # Quick Startup Guide
 
-This is the short startup checklist for an already-configured environment. Run commands in the terminal/environment stated below. Keep each tunnel and server terminal open while using the related channel.
+This section is a quick-start checklist for an environment that has already been configured. Run each command in the terminal and environment specified below. Keep each tunnel and server terminal open while the corresponding channel is in use.
 
 ## A. Common services (required by both channels)
 
-### Terminal 1 — PostgreSQL SSH Tunnel (Laptop / PowerShell)
+### Terminal 1 — PostgreSQL SSH tunnel (Laptop / PowerShell)
 
 ```powershell
 ssh -i "$env:USERPROFILE\.ssh\rakspace_jihyoo" -o IdentitiesOnly=yes -L 5433:127.0.0.1:5432 ubuntu@43.157.227.92
@@ -66,21 +90,21 @@ cd "C:\Users\dodih\OneDrive\Dokumen\Byme\bookabook-ingestion"
 python -m uvicorn api:app --host 127.0.0.1 --port 8000
 ```
 
-### Terminal 3 — Reverse SSH Tunnel (Laptop / PowerShell)
+### Terminal 3 — Reverse SSH tunnel (Laptop / PowerShell)
 
 ```powershell
 ssh -i "$env:USERPROFILE\.ssh\rakspace_jihyoo" -o IdentitiesOnly=yes -R 8001:127.0.0.1:8000 ubuntu@43.157.227.92
 ```
 
-### Verify common services
+### Verify the common services
 
-Run in Laptop / PowerShell:
+Run on the laptop in PowerShell:
 
 ```powershell
 Invoke-RestMethod http://127.0.0.1:8000/health
 ```
 
-Run in VPS / Ubuntu:
+Run on the VPS in Ubuntu:
 
 ```bash
 curl -s http://127.0.0.1:8001/health
@@ -89,7 +113,7 @@ hermes mcp test rag_test
 
 The VPS health response should report the API as `ok` and the database as `connected`.
 
-## B. Start the WhatsApp channel (only if using WhatsApp)
+## B. Start the WhatsApp channel (only when using WhatsApp)
 
 WAHA, Hermes Gateway, and MCP must already be running on the VPS.
 
@@ -103,13 +127,13 @@ source .venv/bin/activate
 uvicorn bot:app --host 0.0.0.0 --port 8765
 ```
 
-Use this channel when testing the WhatsApp chatbot. WAHA session `test_chatbot` should be `WORKING`.
+Use this channel when testing the WhatsApp chatbot. The WAHA session `test_chatbot` should have the status `WORKING`.
 
-## C. Start the Web Chat channel (only if using the browser chat)
+## C. Start the Web Chat channel (only when using the browser chat)
 
-The web chat does not require WAHA or Bot Bridge. It requires the Hermes API SSH tunnel and the local web proxy.
+The web chat does not require WAHA or the Bot Bridge. It requires the Hermes API SSH tunnel and the local web proxy.
 
-### Terminal 4 — Hermes API SSH Tunnel (Laptop / PowerShell)
+### Terminal 4 — Hermes API SSH tunnel (Laptop / PowerShell)
 
 ```powershell
 ssh -i "$env:USERPROFILE\.ssh\rakspace_jihyoo" -o IdentitiesOnly=yes -L 8642:127.0.0.1:8642 ubuntu@43.157.227.92
@@ -125,7 +149,7 @@ cd "C:\Users\dodih\OneDrive\Dokumen\Byme\bookabook-ingestion"
 python -m uvicorn web_api:app --host 127.0.0.1 --port 8760
 ```
 
-Open the web chat:
+Open the web chat in a browser:
 
 ```text
 http://127.0.0.1:8760/
@@ -137,211 +161,211 @@ Check the web proxy health:
 Invoke-RestMethod http://127.0.0.1:8760/api/health
 ```
 
-The local `.env` must contain `HERMES_API_URL` and `HERMES_API_KEY` as described in the Web Chat section below. Keep the Hermes tunnel and web API terminals open.
+The local `.env` file must contain `HERMES_API_URL` and `HERMES_API_KEY`, as described in the Web Chat section below. Keep the Hermes tunnel and web API terminals open.
 
 ## Startup notes
 
-- Start the PostgreSQL tunnel before the Retrieval API.
-- Start the Retrieval API before the reverse SSH tunnel.
-- Keep all required tunnel/server terminals open.
-- For WhatsApp, start Bot Bridge on the VPS; for web chat, start the Hermes tunnel and `web_api.py` on the laptop.
-- Do not start WAHA or Bot Bridge just to use the web chat.
-- PostgreSQL, Hermes Gateway, and the MCP server are VPS services and should be running before testing either channel.
-- Never commit `.env`, API keys, passwords, or private SSH keys.
+- Start the PostgreSQL tunnel before starting the Retrieval API.
+- Start the Retrieval API before starting the reverse SSH tunnel.
+- Keep all required tunnel and server terminals open.
+- For WhatsApp, start the Bot Bridge on the VPS. For web chat, start the Hermes tunnel and `web_api.py` on the laptop.
+- Do not start WAHA or the Bot Bridge just to use the web chat.
+- PostgreSQL, Hermes Gateway, and the MCP server are VPS services and must be running before either channel is tested.
+- Never commit `.env` files, API keys, passwords, or private SSH keys.
 
 ---
 
 # Deployment & Startup Guide
 
-# 1. Arsitektur Sistem
+# 1. System Architecture
 
-Sistem berjalan menggunakan dua lingkungan:
+The system runs across two environments:
 
-- **VPS:** menjalankan PostgreSQL, WAHA, Hermes Agent, MCP Server, dan Bot Bridge.
-- **Laptop lokal:** menjalankan FastAPI Retrieval API dan menjadi penghubung ke PostgreSQL melalui SSH Tunnel.
+- **VPS:** runs PostgreSQL, WAHA, Hermes Agent, the MCP server, and the Bot Bridge.
+- **Local laptop:** runs the FastAPI Retrieval API and connects to PostgreSQL through an SSH tunnel.
 
 ![Bookabook RAG Architecture](./arch.jpeg)
 
-## 1.1 Daftar Komponen
+## 1.1 Component overview
 
-| Komponen              | Lokasi | Port | Fungsi                                                    |
-| --------------------- | ------ | ---: | --------------------------------------------------------- |
-| PostgreSQL + pgvector | VPS    | 5432 | Menyimpan dokumen, chunks, dan embedding                  |
-| WAHA                  | VPS    | 3000 | Gateway untuk menerima dan mengirim pesan WhatsApp        |
-| Hermes API            | VPS    | 8642 | Menjalankan AI Agent                                      |
-| MCP Server            | VPS    |    - | Menyediakan tool pencarian knowledge base untuk Hermes    |
-| Bot Bridge            | VPS    | 8765 | Menghubungkan webhook WAHA dengan Hermes API              |
-| FastAPI Retrieval     | Laptop | 8000 | Menjalankan pencarian informasi menggunakan Hybrid Search |
+| Component | Location | Port | Responsibility |
+| --- | --- | ---: | --- |
+| PostgreSQL + pgvector | VPS | 5432 | Stores documents, chunks, and embeddings |
+| WAHA | VPS | 3000 | Gateway for receiving and sending WhatsApp messages |
+| Hermes API | VPS | 8642 | Runs the AI Agent API |
+| MCP server | VPS | — | Provides knowledge-base search tools to Hermes |
+| Bot Bridge | VPS | 8765 | Connects WAHA webhooks to the Hermes API |
+| FastAPI Retrieval API | Laptop | 8000 | Performs hybrid knowledge-base search |
 
-**Catatan:** Port 5432, 3000, 8642, dan 8765 merupakan port layanan di VPS. Port 8000 merupakan port Retrieval API di laptop. Port 5433 dan 8001 digunakan sebagai endpoint SSH Tunnel.
+**Note:** Ports 5432, 3000, 8642, and 8765 are service ports on the VPS. Port 8000 is the Retrieval API port on the laptop. Ports 5433 and 8001 are used by SSH tunnels.
 
 ---
 
-# 2. Persiapan
+# 2. Prerequisites
 
-Sebelum menjalankan sistem, pastikan perangkat memiliki kebutuhan berikut.
+Before starting the system, make sure the following requirements are available.
 
-## 2.1 Persiapan Laptop
+## 2.1 Laptop requirements
 
 - Windows 10/11.
-- Python 3.11 atau lebih baru.
+- Python 3.11 or later.
 - OpenSSH Client.
-- Koneksi internet.
-- Private SSH Key untuk mengakses VPS.
-- Folder project `bookabook-ingestion`.
-- Virtual environment Python dan dependencies sudah terpasang.
+- Internet connection.
+- Private SSH key for VPS access.
+- The `bookabook-ingestion` project directory.
+- Python virtual environment and project dependencies already installed.
 
-## 2.2 Persiapan VPS
+## 2.2 VPS requirements
 
 - Ubuntu Server.
-- Akses SSH.
+- SSH access.
 - Docker.
-- PostgreSQL dan pgvector.
+- PostgreSQL and pgvector.
 - WAHA.
 - Hermes Agent.
-- Project `rag_test`.
+- The `rag_test` project.
 
-## 2.3 Informasi Koneksi
+## 2.3 Connection details
 
-| Informasi                  | Nilai                    |
-| -------------------------- | ------------------------ |
-| VPS Host                   | `43.157.227.92`          |
-| VPS User                   | `ubuntu`                 |
-| SSH Key                    | `~/.ssh/rakspace_jihyoo` |
-| Database                   | `rag_test`               |
-| WAHA Session               | `test_chatbot`           |
-| Project MCP dan Bot Bridge | `~/rag_test`             |
+| Item | Value |
+| --- | --- |
+| VPS host | `43.157.227.92` |
+| VPS user | `ubuntu` |
+| SSH key | `~/.ssh/rakspace_jihyoo` |
+| Database | `rag_test` |
+| WAHA session | `test_chatbot` |
+| MCP and Bot Bridge project | `~/rag_test` |
 
-Jangan memasukkan API key, password, atau private SSH key ke dalam dokumentasi maupun repository publik.
+Do not include API keys, passwords, or private SSH keys in documentation or public repositories.
 
 ---
 
-# 3. Pemeriksaan Layanan Sebelum Startup
+# 3. Pre-Startup Service Checks
 
-Sebelum menjalankan aplikasi, lakukan pengecekan untuk memastikan semua layanan yang berada di VPS sudah tersedia.
+Before starting the application, verify that the services hosted on the VPS are available.
 
-## 3.1 Masuk ke VPS
+## 3.1 Connect to the VPS
 
-Buka PowerShell di laptop.
+Open PowerShell on the laptop.
 
-Jalankan:
+Run:
 
 ```powershell
 ssh -i "$env:USERPROFILE\.ssh\rakspace_jihyoo" ubuntu@43.157.227.92
 ```
 
-Jika berhasil, terminal akan masuk ke server Ubuntu.
+After a successful connection, the terminal will open a shell on the Ubuntu server.
 
-Seluruh perintah pada bagian pemeriksaan VPS berikutnya dijalankan di terminal ini.
+Run all VPS checks in this section from that SSH session.
 
-## 3.2 Periksa PostgreSQL
+## 3.2 Check PostgreSQL
 
-Periksa status PostgreSQL:
+Check the PostgreSQL service status:
 
 ```bash
 sudo systemctl status postgresql
 ```
 
-Pastikan status menunjukkan:
+The expected status is:
 
 ```text
 active (running)
 ```
 
-Periksa apakah database tersedia:
+Check that the database exists:
 
 ```bash
 sudo -u postgres psql -l
 ```
 
-Pastikan database `rag_test` muncul.
+Make sure the `rag_test` database is listed.
 
-Periksa ekstensi pgvector:
+Check the pgvector extension:
 
 ```bash
 sudo -u postgres psql -d rag_test -c "SELECT extversion FROM pg_extension WHERE extname = 'vector';"
 ```
 
-Jika berhasil, akan muncul versi ekstensi `vector`.
+A successful query returns the installed `vector` extension version.
 
-Periksa tabel knowledge base:
+Check the knowledge-base tables:
 
 ```bash
 sudo -u postgres psql -d rag_test -c "\dt public.*"
 ```
 
-Pastikan tabel berikut tersedia:
+Make sure these tables are available:
 
 - `rag_documents`
 - `rag_chunks`
 
-Jika PostgreSQL tidak aktif, jangan lanjut ke tahap startup sebelum layanan database diperiksa.
+If PostgreSQL is not running, resolve the database service issue before continuing with startup.
 
-## 3.3 Periksa WAHA
+## 3.3 Check WAHA
 
-Periksa container Docker:
+Check the Docker container:
 
 ```bash
 docker ps --filter name=waha
 ```
 
-Pastikan container `waha` berstatus `Up`.
+Make sure the `waha` container has the status `Up`.
 
-Periksa apakah konfigurasi API key tersedia tanpa menampilkan nilainya:
+Check whether the API key is configured without displaying its value:
 
 ```bash
 docker inspect waha --format '{{range .Config.Env}}{{println .}}{{end}}' | grep -q '^WAHA_API_KEY=' && echo "WAHA API KEY AVAILABLE" || echo "WAHA API KEY MISSING"
 ```
 
-Ambil API key ke environment variable:
+Load the API key into an environment variable:
 
 ```bash
 export WAHA_API_KEY="$(docker inspect waha --format '{{range .Config.Env}}{{println .}}{{end}}' | grep '^WAHA_API_KEY=' | cut -d= -f2-)"
 ```
 
-Pastikan API key berhasil dibaca:
+Verify that the variable is available:
 
 ```bash
 test -n "$WAHA_API_KEY" && echo "WAHA OK" || echo "WAHA MISSING"
 ```
 
-Periksa session WAHA:
+Check the WAHA session:
 
 ```bash
 curl -s -H "X-Api-Key: $WAHA_API_KEY" http://127.0.0.1:3000/api/sessions/test_chatbot
 ```
 
-Pastikan session `test_chatbot` berstatus:
+Make sure the `test_chatbot` session has the status:
 
 ```text
 WORKING
 ```
 
-Session `default` tidak digunakan dalam konfigurasi chatbot ini.
+The `default` session is not used by this chatbot configuration.
 
-## 3.4 Periksa Hermes Agent
+## 3.4 Check Hermes Agent
 
-Periksa status Hermes Gateway:
+Check the Hermes Gateway status:
 
 ```bash
 hermes gateway status
 ```
 
-Pastikan gateway berjalan.
+Make sure the gateway is running.
 
-Periksa apakah konfigurasi API key tersedia:
+Check whether the API key is configured:
 
 ```bash
 grep -q '^API_SERVER_KEY=' ~/.hermes/.env && echo "HERMES API KEY AVAILABLE" || echo "HERMES API KEY MISSING"
 ```
 
-Ambil API key ke environment variable:
+Load the API key into an environment variable:
 
 ```bash
 export API_SERVER_KEY="$(grep '^API_SERVER_KEY=' ~/.hermes/.env | cut -d= -f2-)"
 ```
 
-Periksa endpoint Hermes API:
+Check the Hermes API endpoint:
 
 ```bash
 curl -s -o /dev/null -w "HTTP %{http_code}\n" \
@@ -349,47 +373,47 @@ curl -s -o /dev/null -w "HTTP %{http_code}\n" \
 http://127.0.0.1:8642/v1/models
 ```
 
-Target:
+Expected response:
 
 ```text
 HTTP 200
 ```
 
-Jika mendapatkan HTTP 401, periksa kembali API key dan konfigurasi autentikasi Hermes.
+If the endpoint returns HTTP 401, check the API key and Hermes authentication configuration.
 
-## 3.5 Periksa MCP Server
+## 3.5 Check the MCP server
 
-Periksa daftar MCP yang terdaftar di Hermes:
+List the MCP servers registered with Hermes:
 
 ```bash
 hermes mcp list
 ```
 
-Pastikan MCP berikut terdaftar:
+Make sure the following MCP server is listed:
 
 ```text
 rag_test
 ```
 
-Lakukan pengujian MCP:
+Test the MCP server:
 
 ```bash
 hermes mcp test rag_test
 ```
 
-Pastikan pengujian berhasil.
+Make sure the test succeeds.
 
-MCP Server dijalankan dan dikelola oleh Hermes. Tidak perlu menjalankan `server.py` secara manual ketika Hermes sudah mengelolanya.
+Hermes launches and manages the MCP server. Do not run `server.py` manually when Hermes is already managing it.
 
-## 3.6 Periksa Project Bot Bridge
+## 3.6 Check the Bot Bridge project
 
-Periksa folder project:
+Check the project directory:
 
 ```bash
 ls -lah ~/rag_test
 ```
 
-Pastikan file dan folder berikut tersedia:
+Make sure the following files and directory are available:
 
 ```text
 rag_test/
@@ -399,7 +423,7 @@ rag_test/
 └── AGENTS.md
 ```
 
-Periksa apakah file Python dapat dikompilasi:
+Check the Python syntax:
 
 ```bash
 cd ~/rag_test
@@ -407,37 +431,37 @@ source .venv/bin/activate
 python -m py_compile bot.py server.py
 ```
 
-Jika tidak muncul error, sintaks kedua file Python berhasil diperiksa.
+If the command finishes without errors, the syntax of both Python files has been checked successfully.
 
 ---
 
-# 4. Konfigurasi Retrieval API
+# 4. Retrieval API Configuration
 
-Retrieval API berjalan di laptop dan berkomunikasi dengan PostgreSQL yang berada di VPS melalui SSH Tunnel.
+The Retrieval API runs on the laptop and connects to PostgreSQL on the VPS through an SSH tunnel.
 
-## 4.1 Periksa Folder Project
+## 4.1 Open the project directory
 
-Buka PowerShell baru.
+Open a new PowerShell terminal.
 
-Masuk ke folder project:
+Navigate to the project directory:
 
 ```powershell
 cd "C:\Users\dodih\OneDrive\Dokumen\Byme\bookabook-ingestion"
 ```
 
-Aktifkan virtual environment:
+Activate the virtual environment:
 
 ```powershell
 .\.venv\Scripts\Activate.ps1
 ```
 
-Pastikan virtual environment berhasil aktif.
+Make sure the virtual environment is active.
 
-## 4.2 Periksa File Environment
+## 4.2 Check the environment file
 
-Pastikan file `.env` tersedia di folder project.
+Make sure the `.env` file exists in the project root.
 
-Konfigurasi yang dibutuhkan:
+The required configuration is:
 
 ```env
 GEMINI_API_KEY=your_gemini_api_key
@@ -446,208 +470,206 @@ GEMINI_MODEL=gemini-embedding-001
 EMBEDDING_DIMENSION=768
 ```
 
-Keterangan:
+Environment variable reference:
 
-| Environment           | Fungsi                                        |
-| --------------------- | --------------------------------------------- |
-| `GEMINI_API_KEY`      | Autentikasi layanan Gemini untuk embedding    |
-| `DATABASE_URL`        | Koneksi ke PostgreSQL melalui port lokal 5433 |
-| `GEMINI_MODEL`        | Model embedding yang digunakan                |
-| `EMBEDDING_DIMENSION` | Dimensi embedding sebesar 768                 |
+| Variable | Purpose |
+| --- | --- |
+| `GEMINI_API_KEY` | Authenticates requests to Gemini for embedding generation |
+| `DATABASE_URL` | Connects to PostgreSQL through local port 5433 |
+| `GEMINI_MODEL` | Specifies the embedding model |
+| `EMBEDDING_DIMENSION` | Sets the embedding dimension to 768 |
 
-Gunakan kredensial database dan API key yang sudah dikonfigurasi. Jangan mengganti nilai yang sudah benar dengan placeholder di atas.
+Use the credentials and API key that are already configured in your environment. Do not replace valid values with the placeholders shown above.
 
-**Penting:** Port `5433` baru dapat diakses setelah PostgreSQL SSH Tunnel aktif.
+**Important:** Local port `5433` is available only while the PostgreSQL SSH tunnel is active.
 
 ---
 
-# 5. Menjalankan Sistem
+# 5. Starting the System
 
-Setelah semua pemeriksaan selesai, jalankan layanan sesuai urutan berikut.
+After completing the checks, start the services in the order below.
 
-Sistem membutuhkan empat terminal aktif.
+The WhatsApp setup requires four active terminals. The web chat setup uses the common services plus a Hermes tunnel and the web API terminal.
 
-## Terminal 1 — PostgreSQL SSH Tunnel
+## Terminal 1 — PostgreSQL SSH tunnel
 
-**Lokasi:** Laptop (PowerShell)
+**Location:** Laptop (PowerShell)
 
-Buka PowerShell baru.
+Open a new PowerShell terminal.
 
-Jalankan:
+Run:
 
 ```powershell
 ssh -i "$env:USERPROFILE\.ssh\rakspace_jihyoo" -o IdentitiesOnly=yes -L 5433:127.0.0.1:5432 ubuntu@43.157.227.92
 ```
 
-Fungsi tunnel:
+Tunnel mapping:
 
 ```text
 Laptop :5433  --->  VPS :5432
 ```
 
-Tunnel ini memungkinkan Retrieval API di laptop mengakses PostgreSQL di VPS.
+This tunnel allows the Retrieval API on the laptop to connect to PostgreSQL on the VPS.
 
-Jika berhasil, terminal akan masuk ke shell VPS.
+After connecting, the terminal will open a VPS shell.
 
-Biarkan terminal tetap terbuka.
-
-Jangan menutup terminal ini selama Retrieval API masih digunakan.
+Keep this terminal open while the Retrieval API is in use.
 
 ## Terminal 2 — FastAPI Retrieval API
 
-**Lokasi:** Laptop (PowerShell)
+**Location:** Laptop (PowerShell)
 
-Buka PowerShell baru.
+Open a new PowerShell terminal.
 
-Masuk ke folder project:
+Navigate to the project directory:
 
 ```powershell
 cd "C:\Users\dodih\OneDrive\Dokumen\Byme\bookabook-ingestion"
 ```
 
-Aktifkan virtual environment:
+Activate the virtual environment:
 
 ```powershell
 .\.venv\Scripts\Activate.ps1
 ```
 
-Jalankan Retrieval API:
+Start the Retrieval API:
 
 ```powershell
 python -m uvicorn api:app --host 127.0.0.1 --port 8000
 ```
 
-Jika berhasil, Uvicorn akan menampilkan informasi bahwa aplikasi berjalan di:
+When startup succeeds, Uvicorn should report that the application is running at:
 
 ```text
 http://127.0.0.1:8000
 ```
 
-Periksa dokumentasi API melalui browser:
+Open the API documentation in a browser:
 
 ```text
 http://127.0.0.1:8000/docs
 ```
 
-Periksa health endpoint:
+Check the health endpoint:
 
 ```powershell
 Invoke-RestMethod http://127.0.0.1:8000/health
 ```
 
-Pastikan API memberikan respons sehat.
+Make sure the API returns a healthy response.
 
-Biarkan terminal tetap terbuka.
+Keep this terminal open.
 
-## Terminal 3 — Reverse SSH Tunnel
+## Terminal 3 — Reverse SSH tunnel
 
-**Lokasi:** Laptop (PowerShell)
+**Location:** Laptop (PowerShell)
 
-Buka PowerShell baru.
+Open a new PowerShell terminal.
 
-Jalankan:
+Run:
 
 ```powershell
 ssh -i "$env:USERPROFILE\.ssh\rakspace_jihyoo" -o IdentitiesOnly=yes -R 8001:127.0.0.1:8000 ubuntu@43.157.227.92
 ```
 
-Fungsi tunnel:
+Tunnel mapping:
 
 ```text
 VPS :8001  --->  Laptop :8000
 ```
 
-Tunnel ini memungkinkan MCP Server di VPS mengakses Retrieval API yang berjalan di laptop.
+This tunnel allows the MCP server on the VPS to access the Retrieval API running on the laptop.
 
-Pastikan Terminal 2 sudah menjalankan Retrieval API sebelum mengaktifkan tunnel ini.
+Make sure Terminal 2 is already running the Retrieval API before starting this tunnel.
 
-Biarkan terminal tetap terbuka.
+Keep this terminal open.
 
 ## Terminal 4 — Bot Bridge
 
-**Lokasi:** VPS (Ubuntu)
+**Location:** VPS (Ubuntu)
 
-Buka PowerShell baru di laptop.
+Open a new PowerShell terminal on the laptop.
 
-Masuk ke VPS:
+Connect to the VPS:
 
 ```powershell
 ssh -i "$env:USERPROFILE\.ssh\rakspace_jihyoo" ubuntu@43.157.227.92
 ```
 
-Masuk ke folder project:
+Navigate to the project directory:
 
 ```bash
 cd ~/rag_test
 ```
 
-Ambil API key WAHA:
+Load the WAHA API key:
 
 ```bash
 export WAHA_API_KEY="$(docker inspect waha --format '{{range .Config.Env}}{{println .}}{{end}}' | grep '^WAHA_API_KEY=' | cut -d= -f2-)"
 ```
 
-Ambil API key Hermes:
+Load the Hermes API key:
 
 ```bash
 export API_SERVER_KEY="$(grep '^API_SERVER_KEY=' ~/.hermes/.env | cut -d= -f2-)"
 ```
 
-Periksa kedua environment variable:
+Verify both environment variables:
 
 ```bash
 test -n "$WAHA_API_KEY" && echo "WAHA OK" || echo "WAHA MISSING"
 test -n "$API_SERVER_KEY" && echo "HERMES OK" || echo "HERMES MISSING"
 ```
 
-Pastikan keduanya menampilkan:
+Both checks should return:
 
 ```text
 WAHA OK
 HERMES OK
 ```
 
-Aktifkan virtual environment:
+Activate the virtual environment:
 
 ```bash
 source .venv/bin/activate
 ```
 
-Jalankan Bot Bridge:
+Start the Bot Bridge:
 
 ```bash
 uvicorn bot:app --host 0.0.0.0 --port 8765
 ```
 
-Jika berhasil, akan muncul:
+A successful startup should display:
 
 ```text
 Application startup complete.
 ```
 
-Bot Bridge sekarang siap menerima webhook dari WAHA.
+The Bot Bridge is now ready to receive webhooks from WAHA.
 
-Biarkan terminal tetap terbuka.
+Keep this terminal open.
 
 ---
 
-# 6. Verifikasi Koneksi Antar-Komponen
+# 6. Verifying Component Connectivity
 
-Setelah keempat terminal aktif, lakukan pengecekan koneksi.
+After the required terminals are active, verify connectivity between the components.
 
-## 6.1 Periksa Retrieval API dari VPS
+## 6.1 Check the Retrieval API from the VPS
 
-Buka terminal VPS baru atau gunakan shell VPS lain.
+Open a new VPS terminal or use another VPS shell session.
 
-Jalankan:
+Run:
 
 ```bash
 curl -s http://127.0.0.1:8001/health
 ```
 
-Endpoint ini menguji koneksi dari VPS menuju Retrieval API melalui reverse SSH Tunnel.
+This endpoint checks connectivity from the VPS to the Retrieval API through the reverse SSH tunnel.
 
-Target respons:
+Expected response:
 
 ```json
 {
@@ -657,21 +679,21 @@ Target respons:
 }
 ```
 
-Pastikan database menunjukkan status `connected`.
+Make sure the database status is `connected`.
 
-## 6.2 Periksa WAHA Session
+## 6.2 Check the WAHA session
 
-Di VPS:
+On the VPS, run:
 
 ```bash
 curl -s -H "X-Api-Key: $WAHA_API_KEY" http://127.0.0.1:3000/api/sessions/test_chatbot
 ```
 
-Pastikan session tetap `WORKING`.
+Make sure the session status is `WORKING`.
 
-## 6.3 Periksa Hermes API
+## 6.3 Check the Hermes API
 
-Di VPS:
+On the VPS, run:
 
 ```bash
 curl -s -o /dev/null -w "HTTP %{http_code}\n" \
@@ -679,224 +701,224 @@ curl -s -o /dev/null -w "HTTP %{http_code}\n" \
 http://127.0.0.1:8642/v1/models
 ```
 
-Target:
+Expected response:
 
 ```text
 HTTP 200
 ```
 
-## 6.4 Periksa MCP
+## 6.4 Check MCP
 
-Di VPS:
+On the VPS, run:
 
 ```bash
 hermes mcp test rag_test
 ```
 
-Pastikan MCP berhasil diuji.
+Make sure the MCP test succeeds.
 
 ---
 
-# 7. Pengujian Chatbot WhatsApp
+# 7. Testing the WhatsApp Chatbot
 
-Setelah seluruh layanan berjalan dan koneksi berhasil diperiksa:
+After all services are running and connectivity checks have passed:
 
-1. Pastikan WAHA session `test_chatbot` berstatus `WORKING`.
-2. Pastikan Bot Bridge menampilkan `Application startup complete`.
-3. Kirim pesan dari WhatsApp ke nomor chatbot.
-4. Pastikan webhook WAHA diterima oleh Bot Bridge.
-5. Pastikan indikator typing muncul.
-6. Pastikan Hermes memproses pesan.
-7. Pastikan Hermes menggunakan MCP `bookabook_search` untuk mencari informasi knowledge base jika pertanyaan membutuhkan informasi Bookabook.
-8. Pastikan jawaban dikirim kembali ke WhatsApp.
+1. Make sure the WAHA session `test_chatbot` has the status `WORKING`.
+2. Make sure the Bot Bridge displays `Application startup complete`.
+3. Send a message from WhatsApp to the chatbot number.
+4. Verify that the WAHA webhook reaches the Bot Bridge.
+5. Verify that the typing indicator appears.
+6. Verify that Hermes processes the message.
+7. Verify that Hermes uses the `bookabook_search` MCP tool when a question requires information from the knowledge base.
+8. Verify that the response is delivered back to WhatsApp.
 
-Contoh pengujian:
+Example test:
 
 ```text
 User:
-Apa itu Book By Me?
+What is Book By Me?
 
 Chatbot:
-Memberikan penjelasan berdasarkan informasi yang tersedia
-di knowledge base Bookabook.
+Provides an explanation based on the information available
+in the Bookabook knowledge base.
 ```
 
-Periksa log Bot Bridge.
+Check the Bot Bridge logs.
 
-Jika webhook berhasil diproses, biasanya akan muncul:
+A successfully handled webhook may produce a log entry similar to:
 
 ```text
 POST /webhook HTTP/1.1 200 OK
 ```
 
-HTTP 200 menunjukkan webhook berhasil ditangani oleh aplikasi. Tetap pastikan pesan balasan benar-benar diterima di WhatsApp.
+HTTP 200 indicates that the application handled the webhook request. Also verify that the reply is actually delivered to WhatsApp.
 
 ---
 
 # 8. Troubleshooting
 
-| Masalah                                   | Kemungkinan Penyebab                               | Pemeriksaan                        |
-| ----------------------------------------- | -------------------------------------------------- | ---------------------------------- |
-| PostgreSQL tidak aktif                    | Service database berhenti                          | `sudo systemctl status postgresql` |
-| Database tidak ditemukan                  | Nama database atau konfigurasi salah               | `sudo -u postgres psql -l`         |
-| pgvector tidak tersedia                   | Ekstensi belum aktif                               | Periksa `pg_extension`             |
-| WAHA container berhenti                   | Docker container tidak berjalan                    | `docker ps -a --filter name=waha`  |
-| WAHA HTTP 401                             | API key kosong atau salah                          | Ambil ulang `WAHA_API_KEY`         |
-| Session WAHA tidak WORKING                | Session WhatsApp terputus                          | Periksa session `test_chatbot`     |
-| Hermes HTTP 401                           | API key tidak sesuai                               | Periksa `API_SERVER_KEY`           |
-| MCP gagal dijalankan                      | Konfigurasi atau koneksi Retrieval API bermasalah  | `hermes mcp test rag_test`         |
-| Retrieval API tidak bisa diakses          | FastAPI belum berjalan                             | Periksa Terminal 2                 |
-| Database disconnected                     | PostgreSQL Tunnel tidak aktif                      | Periksa Terminal 1                 |
-| VPS tidak bisa mengakses port 8001        | Reverse SSH Tunnel tidak aktif                     | Periksa Terminal 3                 |
-| Webhook HTTP 500                          | Terjadi error pada Bot Bridge                      | Periksa traceback di Terminal 4    |
-| Webhook HTTP 200 tetapi tidak ada balasan | Pengiriman pesan atau pemrosesan Hermes bermasalah | Periksa log Bot Bridge dan Hermes  |
-| Gemini API error                          | API key atau kuota bermasalah                      | Periksa konfigurasi Gemini         |
+| Issue | Possible cause | What to check |
+| --- | --- | --- |
+| PostgreSQL is not running | Database service is stopped | `sudo systemctl status postgresql` |
+| Database not found | Incorrect database name or configuration | `sudo -u postgres psql -l` |
+| pgvector is unavailable | Extension is not enabled | Check `pg_extension` |
+| WAHA container is stopped | Docker container is not running | `docker ps -a --filter name=waha` |
+| WAHA returns HTTP 401 | API key is missing or incorrect | Reload `WAHA_API_KEY` |
+| WAHA session is not `WORKING` | WhatsApp session is disconnected | Check the `test_chatbot` session |
+| Hermes returns HTTP 401 | API key is incorrect | Check `API_SERVER_KEY` |
+| MCP test fails | Configuration or Retrieval API connectivity issue | `hermes mcp test rag_test` |
+| Retrieval API is unreachable | FastAPI is not running | Check Terminal 2 |
+| Database is disconnected | PostgreSQL tunnel is inactive | Check Terminal 1 |
+| VPS cannot access port 8001 | Reverse SSH tunnel is inactive | Check Terminal 3 |
+| Webhook returns HTTP 500 | An error occurred in the Bot Bridge | Check the traceback in Terminal 4 |
+| Webhook returns HTTP 200 but no reply arrives | Message delivery or Hermes processing issue | Check Bot Bridge and Hermes logs |
+| Gemini API error | API key or quota issue | Check the Gemini configuration |
 
-## 8.1 Pemeriksaan Port
+## 8.1 Check listening ports
 
-Untuk memeriksa port yang sedang digunakan di VPS:
+To inspect listening ports on the VPS:
 
 ```bash
 sudo ss -lntp
 ```
 
-Untuk memeriksa proses Bot Bridge:
+To check the Bot Bridge process:
 
 ```bash
 pgrep -af "uvicorn bot:app"
 ```
 
-Jangan menjalankan Bot Bridge kedua jika port `8765` masih digunakan oleh proses sebelumnya.
+Do not start a second Bot Bridge process if port `8765` is already in use.
 
-## 8.2 Jika Bot Bridge Mengalami Error
+## 8.2 If the Bot Bridge encounters an error
 
-Periksa pesan error pada terminal yang menjalankan:
+Inspect the error output in the terminal running:
 
 ```bash
 uvicorn bot:app --host 0.0.0.0 --port 8765
 ```
 
-Perhatikan traceback Python yang muncul sebelum HTTP 500.
+Review the Python traceback displayed before the HTTP 500 response.
 
-Jangan hanya melihat status HTTP, karena status tersebut tidak menjelaskan penyebab error.
-
----
-
-# 9. Catatan Operasional
-
-1. PostgreSQL, WAHA, dan Hermes Agent berjalan di VPS.
-2. MCP Server dikelola oleh Hermes.
-3. Bot Bridge berjalan di VPS dan menjadi penghubung WAHA dengan Hermes API.
-4. FastAPI Retrieval API berjalan di laptop.
-5. Laptop harus tetap menyala dan terhubung ke internet selama Retrieval API digunakan.
-6. PostgreSQL SSH Tunnel dan Reverse SSH Tunnel harus tetap aktif selama sistem berjalan.
-7. Environment variable yang menggunakan `export` hanya berlaku pada terminal tersebut dan proses turunannya.
-8. Jika terminal Bot Bridge ditutup, environment variable perlu dimuat kembali sebelum menjalankan ulang aplikasi.
-9. Jangan menjalankan dua proses Bot Bridge pada port yang sama.
-10. Jangan membagikan file `.env`, API key, password database, atau private SSH key.
+Do not rely on the HTTP status alone; it does not explain the underlying cause.
 
 ---
 
-# 10. Urutan Startup Singkat
+# 9. Operational Notes
 
-Jika seluruh layanan sudah tersedia dan konfigurasi tidak berubah, urutan menjalankan sistem adalah:
-
-| Urutan | Terminal            | Komponen              | Status yang Diharapkan            |
-| -----: | ------------------- | --------------------- | --------------------------------- |
-|      1 | Laptop - PowerShell | PostgreSQL SSH Tunnel | SSH terhubung                     |
-|      2 | Laptop - PowerShell | FastAPI Retrieval API | API berjalan di port 8000         |
-|      3 | Laptop - PowerShell | Reverse SSH Tunnel    | Port VPS 8001 terhubung ke laptop |
-|      4 | VPS - Ubuntu        | Bot Bridge            | Application startup complete      |
-
-Sebelum menjalankan urutan tersebut, pastikan PostgreSQL, WAHA, Hermes Gateway, dan MCP sudah aktif di VPS.
-
-**Sistem dinyatakan siap digunakan apabila:**
-
-- PostgreSQL dapat diakses.
-- WAHA session `test_chatbot` berstatus `WORKING`.
-- Hermes API merespons HTTP 200.
-- MCP `rag_test` berhasil diuji.
-- Retrieval API dapat diakses dari VPS.
-- Bot Bridge berhasil berjalan.
-- Chatbot dapat menerima dan mengirim pesan WhatsApp.
+1. PostgreSQL, WAHA, and Hermes Agent run on the VPS.
+2. Hermes manages the MCP server.
+3. The Bot Bridge runs on the VPS and connects WAHA to the Hermes API.
+4. The FastAPI Retrieval API runs on the laptop.
+5. The laptop must remain powered on and connected to the internet while the Retrieval API is in use.
+6. The PostgreSQL SSH tunnel and reverse SSH tunnel must remain active while the system is running.
+7. Environment variables set with `export` apply only to that terminal session and its child processes.
+8. If the Bot Bridge terminal is closed, reload the required environment variables before starting the application again.
+9. Do not run two Bot Bridge processes on the same port.
+10. Never share `.env` files, API keys, database passwords, or private SSH keys.
 
 ---
 
-# 11. Web Chat Bookabook AI Support
+# 10. Short Startup Sequence
 
-Web chat merupakan channel terpisah dari WAHA/Bot Bridge dan Retrieval API. Browser hanya mengakses FastAPI proxy pada origin yang sama. Proxy meneruskan percakapan ke Hermes Agent dengan model `hermes-agent`, SSE streaming, dan system prompt layanan yang sama dengan Bot Bridge. Hermes tetap memakai MCP/knowledge base yang telah dikonfigurasi di sisi gateway.
+When all services are already installed and configured, use the following sequence to start the WhatsApp channel:
 
-## Struktur terkait web
+| Order | Terminal | Component | Expected status |
+| ---: | --- | --- | --- |
+| 1 | Laptop — PowerShell | PostgreSQL SSH tunnel | SSH connection established |
+| 2 | Laptop — PowerShell | FastAPI Retrieval API | API running on port 8000 |
+| 3 | Laptop — PowerShell | Reverse SSH tunnel | VPS port 8001 forwards to the laptop |
+| 4 | VPS — Ubuntu | Bot Bridge | `Application startup complete` |
+
+Before following this sequence, make sure PostgreSQL, WAHA, Hermes Gateway, and MCP are already running on the VPS.
+
+**The WhatsApp system is ready when:**
+
+- PostgreSQL is accessible.
+- The WAHA session `test_chatbot` has the status `WORKING`.
+- The Hermes API responds with HTTP 200.
+- The `rag_test` MCP server passes its test.
+- The Retrieval API is accessible from the VPS.
+- The Bot Bridge starts successfully.
+- The chatbot can receive and send WhatsApp messages.
+
+---
+
+# 11. Bookabook AI Support Web Chat
+
+The web chat is a separate channel from WAHA and the Bot Bridge. The browser communicates only with the FastAPI proxy on the same origin. The proxy forwards conversations to Hermes Agent using the `hermes-agent` model, SSE streaming, and the same service system prompt used by the Bot Bridge. Hermes continues to use the MCP server and knowledge base configured in the gateway.
+
+## Web-related project structure
 
 ```text
-api.py                 # Retrieval API yang sudah ada
-bot.py                 # WAHA/Bot Bridge yang sudah ada
-web_api.py             # proxy Hermes dan static web server
-src/retrieval.py       # retrieval yang sudah ada
+api.py                 # Existing Retrieval API
+bot.py                 # Existing WAHA / WhatsApp Bot Bridge
+web_api.py              # Hermes proxy and static web server
+src/retrieval.py        # Existing retrieval implementation
 web/
 ├── index.html
 ├── css/style.css
 └── js/app.js
 ```
 
-## Konfigurasi dan instalasi
+## Configuration and installation
 
-Pastikan `.env` (sudah masuk `.gitignore`) berisi konfigurasi backend berikut. Jangan salin API key ke file frontend atau membagikan file `.env`.
+Make sure the project `.env` file (which should be listed in `.gitignore`) contains the following backend configuration. Do not put the API key in frontend files or share the `.env` file.
 
 ```ini
 HERMES_API_URL=http://127.0.0.1:8642/v1/chat/completions
 HERMES_API_KEY=your_hermes_api_key
 ```
 
-Aktifkan SSH tunnel yang meneruskan Hermes gateway ke port lokal `8642`, kemudian di root project:
+Start the SSH tunnel that forwards the Hermes gateway to local port `8642`. Then, from the project root, run:
 
 ```powershell
 .\.venv\Scripts\Activate.ps1
 python -m pip install -r requirements.txt
 ```
 
-Key di project ini terpisah dari environment variable `API_SERVER_KEY` yang dipakai Bot Bridge. Isi `HERMES_API_KEY` dengan credential Hermes yang sesuai; proxy web tidak membaca WAHA key.
+The `HERMES_API_KEY` used by this project is separate from the `API_SERVER_KEY` environment variable used by the Bot Bridge. Set `HERMES_API_KEY` to the appropriate Hermes credential. The web proxy does not use the WAHA key.
 
-## Menjalankan dan membuka web chat
+## Run and open the web chat
 
 ```powershell
 python -m uvicorn web_api:app --host 127.0.0.1 --port 8760
 ```
 
-Buka `http://127.0.0.1:8760/` di browser. UI mendukung percakapan baru, Enter untuk mengirim, Shift+Enter untuk baris baru, dan menampilkan potongan jawaban selama stream berlangsung. Tidak perlu menjalankan server frontend terpisah.
+Open `http://127.0.0.1:8760/` in a browser. The UI supports starting a new conversation, pressing Enter to send a message, using Shift+Enter for a new line, and displaying response chunks as they stream. A separate frontend server is not required.
 
-## Endpoint web
+## Web endpoints
 
-| Method | Path | Fungsi |
+| Method | Path | Purpose |
 | --- | --- | --- |
-| `GET` | `/api/health` | Memeriksa konfigurasi dan ketersediaan Hermes melalui `/v1/models`. |
-| `POST` | `/api/chat` | Meneruskan riwayat chat ke Hermes dan mengembalikan SSE. |
+| `GET` | `/api/health` | Checks the proxy configuration and Hermes availability through `/v1/models`. |
+| `POST` | `/api/chat` | Forwards the chat history to Hermes and returns an SSE stream. |
 
-Body `/api/chat` menggunakan daftar pesan berformat role/content:
+The `/api/chat` request body contains a list of messages using the `role` and `content` fields:
 
 ```json
 {
   "messages": [
-    {"role": "user", "content": "Apa itu program ByMe?"}
+    {"role": "user", "content": "What is the ByMe program?"}
   ]
 }
 ```
 
-## Pengujian manual
+## Manual testing
 
-Dengan tunnel dan proxy berjalan, cek health:
+With the tunnel and proxy running, check the health endpoint:
 
 ```powershell
 Invoke-RestMethod http://127.0.0.1:8760/api/health
 ```
 
-Kirim pertanyaan dan lihat potongan SSE:
+Send a question and inspect the SSE stream:
 
 ```powershell
 curl.exe -N -X POST http://127.0.0.1:8760/api/chat `
   -H "Content-Type: application/json" `
   -H "Accept: text/event-stream" `
-  -d '{"messages":[{"role":"user","content":"Apa itu program ByMe?"}]}'
+  -d '{"messages":[{"role":"user","content":"What is the ByMe program?"}]}'
 ```
 
-Backend tidak mencatat API key dan menampilkan pesan konfigurasi aman bila key kosong. Browser tidak menerima atau menyimpan credential Hermes. Log proxy tersimpan di `logs/web_api.log`.
+The backend does not log the API key and returns a safe configuration message if the key is missing. The browser does not receive or store the Hermes credential. Proxy logs are written to `logs/web_api.log`.
