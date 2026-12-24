@@ -666,3 +666,84 @@ Sebelum menjalankan urutan tersebut, pastikan PostgreSQL, WAHA, Hermes Gateway, 
 - Retrieval API dapat diakses dari VPS.
 - Bot Bridge berhasil berjalan.
 - Chatbot dapat menerima dan mengirim pesan WhatsApp.
+
+---
+
+# 11. Web Chat Bookabook AI Support
+
+Web chat merupakan channel terpisah dari WAHA/Bot Bridge dan Retrieval API. Browser hanya mengakses FastAPI proxy pada origin yang sama. Proxy meneruskan percakapan ke Hermes Agent dengan model `hermes-agent`, SSE streaming, dan system prompt layanan yang sama dengan Bot Bridge. Hermes tetap memakai MCP/knowledge base yang telah dikonfigurasi di sisi gateway.
+
+## Struktur terkait web
+
+```text
+api.py                 # Retrieval API yang sudah ada
+bot.py                 # WAHA/Bot Bridge yang sudah ada
+web_api.py             # proxy Hermes dan static web server
+src/retrieval.py       # retrieval yang sudah ada
+web/
+├── index.html
+├── css/style.css
+└── js/app.js
+```
+
+## Konfigurasi dan instalasi
+
+Pastikan `.env` (sudah masuk `.gitignore`) berisi konfigurasi backend berikut. Jangan salin API key ke file frontend atau membagikan file `.env`.
+
+```ini
+HERMES_API_URL=http://127.0.0.1:8642/v1/chat/completions
+HERMES_API_KEY=your_hermes_api_key
+```
+
+Aktifkan SSH tunnel yang meneruskan Hermes gateway ke port lokal `8642`, kemudian di root project:
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+```
+
+Key di project ini terpisah dari environment variable `API_SERVER_KEY` yang dipakai Bot Bridge. Isi `HERMES_API_KEY` dengan credential Hermes yang sesuai; proxy web tidak membaca WAHA key.
+
+## Menjalankan dan membuka web chat
+
+```powershell
+python -m uvicorn web_api:app --host 127.0.0.1 --port 8760
+```
+
+Buka `http://127.0.0.1:8760/` di browser. UI mendukung percakapan baru, Enter untuk mengirim, Shift+Enter untuk baris baru, dan menampilkan potongan jawaban selama stream berlangsung. Tidak perlu menjalankan server frontend terpisah.
+
+## Endpoint web
+
+| Method | Path | Fungsi |
+| --- | --- | --- |
+| `GET` | `/api/health` | Memeriksa konfigurasi dan ketersediaan Hermes melalui `/v1/models`. |
+| `POST` | `/api/chat` | Meneruskan riwayat chat ke Hermes dan mengembalikan SSE. |
+
+Body `/api/chat` menggunakan daftar pesan berformat role/content:
+
+```json
+{
+  "messages": [
+    {"role": "user", "content": "Apa itu program ByMe?"}
+  ]
+}
+```
+
+## Pengujian manual
+
+Dengan tunnel dan proxy berjalan, cek health:
+
+```powershell
+Invoke-RestMethod http://127.0.0.1:8760/api/health
+```
+
+Kirim pertanyaan dan lihat potongan SSE:
+
+```powershell
+curl.exe -N -X POST http://127.0.0.1:8760/api/chat `
+  -H "Content-Type: application/json" `
+  -H "Accept: text/event-stream" `
+  -d '{"messages":[{"role":"user","content":"Apa itu program ByMe?"}]}'
+```
+
+Backend tidak mencatat API key dan menampilkan pesan konfigurasi aman bila key kosong. Browser tidak menerima atau menyimpan credential Hermes. Log proxy tersimpan di `logs/web_api.log`.

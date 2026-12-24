@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f7f8fc" />
+    <title>AI Support</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/css/style.css" />
+    <script src="/js/app.js" defer></script>
+  </head>
+  <body>
+    <main class="app-shell">
+      <header class="topbar">
+        <a class="brand" href="/" aria-label="Bookabook AI Support home">
+          <span class="brand-mark" aria-hidden="true">CS</span>
+          <span class="brand-name"
+            >Customer Service <span>AI Support</span></span
+          >
+        </a>
+        <div class="header-actions">
+          <span class="service-status"
+            ><span class="status-dot"></span> Siap membantu</span
+          >
+          <button
+            class="new-chat-button"
+            id="new-chat"
+            type="button"
+            aria-label="Mulai percakapan baru"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 5v14M5 12h14" />
+            </svg>
+            <span>Percakapan baru</span>
+          </button>
+        </div>
+      </header>
+
+      <section
+        class="chat-panel"
+        aria-label="Percakapan dengan Bookabook AI Support"
+      >
+        <div
+          class="conversation"
+          id="conversation"
+          role="log"
+          aria-live="polite"
+          aria-relevant="additions text"
+        >
+          <div class="welcome" id="welcome">
+            <div class="welcome-icon" aria-hidden="true"><span>CS</span></div>
+            <p class="eyebrow">Custromer service AI SUPPORT</p>
+            <h1>Ada yang bisa<br />aku bantu?</h1>
+            <p class="welcome-copy">
+              Tanyakan apa saja seputar Bookabook, Kelas Karya, dan Karya Raya.
+            </p>
+            <div class="suggestions" aria-label="Contoh pertanyaan">
+              <button type="button" class="suggestion">
+                Apa itu program ByMe?
+              </button>
+              <button type="button" class="suggestion">
+                Kelas apa saja yang tersedia?
+              </button>
+              <button type="button" class="suggestion">
+                Bagaimana cara mendaftar?
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <form class="composer" id="chat-form">
+          <label class="sr-only" for="message-input">Tulis pesan</label>
+          <textarea
+            id="message-input"
+            rows="1"
+            maxlength="12000"
+            placeholder="Tulis pertanyaanmu di sini..."
+            required
+          ></textarea>
+          <div class="composer-footer">
+            <span class="input-hint"
+              >Enter untuk kirim · Shift+Enter untuk baris baru</span
+            >
+            <button
+              class="send-button"
+              id="send-button"
+              type="submit"
+              aria-label="Kirim pesan"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M5 12h13M13 6l6 6-6 6" />
+              </svg>
+            </button>
+          </div>
+        </form>
+        <p class="disclaimer">
+          Bookabook AI Support dapat membuat kekeliruan. Untuk informasi
+          penting, hubungi tim Bookabook.
+        </p>
+      </section>
+    </main>
+  </body>
+</html>
